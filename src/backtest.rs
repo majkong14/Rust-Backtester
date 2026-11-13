@@ -13,11 +13,11 @@ pub fn backtest(
         if prices.is_empty() || signals.is_empty() {
             return Err("Input must not be empty");
         }
-        if !leverage.is_finite() || leverage <= 0.0 {
-            return Err("Leverage must be positive");
+        if leverage.is_nan() || !leverage.is_finite() || leverage <= 0.0 {
+            return Err("Leverage must be finite and positive");
         }
-        if !initial_cash.is_finite() || initial_cash <= 0.0 {
-            return Err("Initial cash must be positive");
+        if initial_cash.is_nan() || !initial_cash.is_finite() || initial_cash <= 0.0 {
+            return Err("Initial cash must be finite and positive");
         }
         if prices.iter().any(|p| !p.is_finite() || *p <= 0.0) {
             return Err("Prices must be finite and positive");
@@ -277,7 +277,7 @@ mod tests {
 
         let prices = &[100.0, 110.0, 120.0, 130.0];
         let signals = &[true, true, false, false];
-        let expected_err = "Leverage must be positive";
+        let expected_err = "Leverage must be finite and positive";
 
         test_backtest_err(
             expected_err,
@@ -297,7 +297,7 @@ mod tests {
 
         let prices = &[100.0, 110.0, 120.0, 130.0];
         let signals = &[true, true, false, false];
-        let expected_err = "Initial cash must be positive";
+        let expected_err = "Initial cash must be finite and positive";
 
         test_backtest_err(
             expected_err,
