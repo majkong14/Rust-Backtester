@@ -50,10 +50,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let slow_period = input.trim().parse::<usize>()?;
 
     let signals =
-        sma_crossover(&prices, fast_period, slow_period).expect("Error constructing signals");
+        sma_crossover(&prices, fast_period, slow_period).map_err(std::io::Error::other)?;
     println!("Signals: {signals:?}");
 
-    let equity = backtest(&prices, &signals, initial_cash, leverage, reversed_logic);
+    let equity = backtest(&prices, &signals, initial_cash, leverage, reversed_logic)
+        .map_err(std::io::Error::other)?;
     println!("Equity: {equity:?}");
 
     Ok(())
