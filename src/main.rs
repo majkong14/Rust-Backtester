@@ -1,13 +1,22 @@
 mod backtest;
+mod data;
 mod indicators;
 mod signals;
 
 use backtest::backtest;
+use data::read_ohlcv;
 use signals::sma_crossover;
-use std::error::Error;
 use std::io;
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv()?;
+
+    let data_dir = std::env::var("OHLCV_PATH")?;
+    let ticker = std::env::var("TICKER")?;
+    let filepath = std::path::Path::new(&data_dir).join(format!("{ticker}.csv"));
+    let ts_data = read_ohlcv(&filepath)?;
+    println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
+
     let mut input = String::new();
 
     println!("Enter prices, space-denominated:");
