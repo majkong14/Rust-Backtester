@@ -25,35 +25,32 @@ pub fn backtest(
     }
 
     // declarations
-    let mut open_price = 0.0;
-    let mut in_position = false;
+    let mut lots = 0.0;
+    let mut position = 0.0;
     let mut cash = initial_cash;
-    let mut base_cash = initial_cash;
-    let mut result = vec![base_cash; signals.len()];
+    let mut result = vec![initial_cash; signals.len()];
 
-    let rev_logic_mask = (-1.0_f64).powi(reversed_logic as i32);
+    let trading_dir = (-1.0_f64).powi(reversed_logic as i32);
 
     // main loop
     for t in 1..(signals.len()) {
-        let (curr_price, prev_signal) = (prices[t], signals[t - 1]);
+        let (curr_price, curr_signal) = (prices[t], signals[t]);
 
-        if !in_position {
-            result[t] = cash;
-
-            if prev_signal {
-                in_position = true;
-                base_cash = cash;
-                open_price = curr_price;
+        if lots == 0.0 {
+            if curr_signal {
+                lots = (leverage * cash / curr_price).floor();
+                position = trading_dir * lots;
+                cash -= position * curr_price;
             }
         } else {
-            result[t] =
-                base_cash * (leverage * rev_logic_mask * (curr_price / open_price - 1.0) + 1.0);
-
-            if !prev_signal {
-                in_position = false;
-                cash = result[t];
+            if !curr_signal {
+                cash += position * curr_price;
+                position = 0.0;
+                lots = 0.0;
             }
         }
+
+        result[t] = cash + position * curr_price;
     }
 
     Ok(result)
@@ -115,19 +112,16 @@ mod tests {
 
     //tests
     #[test]
-    fn test_expected_equity() {
+    fn test_long_uses_whole_lots_and_keeps_cash_remainder() {
         let leverage: f64 = 1.0;
         let initial_cash: f64 = 1000.0;
         let reversed_logic: bool = false;
 
-        let expected_eq = &[
-            1000.0,
-            1000.0,
-            1000.0 * (120.0 / 110.0),
-            1000.0 * (130.0 / 110.0),
-        ];
+        // The signals are already aligned with execution prices.
+        // At 110, the account buys 9 shares and keeps 10 in cash.
+        let expected_eq = &[1000.0, 1000.0, 1090.0, 1180.0];
         let prices = &[100.0, 110.0, 120.0, 130.0];
-        let signals = &[true, true, false, false];
+        let signals = &[false, true, true, false];
 
         test_backtest_equity(
             expected_eq,
@@ -160,13 +154,14 @@ mod tests {
     }
 
     #[test]
-    fn test_last_signal_true() {
+    fn test_entry_at_final_execution_price_has_no_instant_pnl() {
         let leverage: f64 = 1.0;
         let initial_cash: f64 = 1000.0;
         let reversed_logic: bool = false;
 
         let expected_eq = &[1000.0; 4];
         let prices = &[100.0, 110.0, 120.0, 130.0];
+        // The aligned signal opens at the final price; there is no later bar.
         let signals = &[false, false, false, true];
 
         test_backtest_equity(
@@ -185,14 +180,10 @@ mod tests {
         let initial_cash: f64 = 1000.0;
         let reversed_logic: bool = false;
 
-        let expected_eq = &[
-            1000.0,
-            1000.0,
-            1000.0 * (1.0 + 2.0 * (120.0 / 110.0 - 1.0)),
-            1000.0 * (1.0 + 2.0 * (130.0 / 110.0 - 1.0)),
-        ];
+        // 18 shares at 110; the remaining cash is -980 (borrowed amount).
+        let expected_eq = &[1000.0, 1000.0, 1180.0, 1360.0];
         let prices = &[100.0, 110.0, 120.0, 130.0];
-        let signals = &[true, true, false, false];
+        let signals = &[false, true, true, false];
 
         test_backtest_equity(
             expected_eq,
@@ -210,14 +201,10 @@ mod tests {
         let initial_cash: f64 = 1000.0;
         let reversed_logic: bool = true;
 
-        let expected_eq = &[
-            1000.0,
-            1000.0,
-            1000.0 * (1.0 - (120.0 / 110.0 - 1.0)),
-            1000.0 * (1.0 - (130.0 / 110.0 - 1.0)),
-        ];
+        // Short 9 shares at 110; proceeds stay in cash until the cover.
+        let expected_eq = &[1000.0, 1000.0, 910.0, 820.0];
         let prices = &[100.0, 110.0, 120.0, 130.0];
-        let signals = &[true, true, false, false];
+        let signals = &[false, true, true, false];
 
         test_backtest_equity(
             expected_eq,

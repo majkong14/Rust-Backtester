@@ -2,11 +2,13 @@ mod backtest;
 mod data;
 mod indicators;
 mod signals;
+mod utils;
 
 use backtest::backtest;
 use data::{read_ohlcv, save_csv};
 use signals::sma_crossover;
 use std::io;
+use utils::shift_np;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv()?;
@@ -61,19 +63,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     io::stdin().read_line(&mut input)?;
     let slow_period = input.trim().parse::<usize>()?;
 
+    input.clear();
+    println!("Enter signals shift (bars):");
+    io::stdin().read_line(&mut input)?;
+    let signals_shift = input.trim().parse::<isize>()?;
+
     let signals =
         sma_crossover(&ts_data.close, fast_period, slow_period).map_err(std::io::Error::other)?;
-    println!("Signals: {signals:?}");
+    let signals_shifted = shift_np(&signals, signals_shift, false);
+    println!("Signals: {signals_shifted:?}");
 
     let equity = backtest(
         execution_prices,
-        &signals,
+        &signals_shifted,
         initial_cash,
         leverage,
         reversed_logic,
     )
     .map_err(std::io::Error::other)?;
-    println!("Equity: {equity:?}");
 
     save_csv(
         &ts_data.timestamp,
