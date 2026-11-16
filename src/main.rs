@@ -22,6 +22,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut input = String::new();
 
+    println!("Enter execution prices:");
+    io::stdin().read_line(&mut input)?;
+
+    let execution_prices: &[f64] = match input.trim().to_ascii_lowercase().as_str() {
+        "o" => &ts_data.open,
+        "c" => &ts_data.close,
+        _ => return Err("Enter O or C".into()),
+    };
+
+    input.clear();
     println!("Enter initial cash:");
     io::stdin().read_line(&mut input)?;
     let initial_cash = input.trim().parse::<f64>()?;
@@ -56,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Signals: {signals:?}");
 
     let equity = backtest(
-        &ts_data.open,
+        &execution_prices,
         &signals,
         initial_cash,
         leverage,
