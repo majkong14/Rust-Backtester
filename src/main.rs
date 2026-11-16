@@ -4,17 +4,20 @@ mod indicators;
 mod signals;
 
 use backtest::backtest;
-use data::read_ohlcv;
+use data::{read_ohlcv, save_csv};
 use signals::sma_crossover;
 use std::io;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv()?;
 
-    let data_dir = std::env::var("OHLCV_PATH")?;
     let ticker = std::env::var("TICKER")?;
-    let filepath = std::path::Path::new(&data_dir).join(format!("{ticker}.csv"));
-    let ts_data = read_ohlcv(&filepath)?;
+    let read_dir = std::env::var("READ_DIR")?;
+    let save_dir = std::env::var("SAVE_DIR")?;
+    let read_filepath = std::path::Path::new(&read_dir).join(format!("{ticker}.csv"));
+    let save_filepath = std::path::Path::new(&save_dir).join(format!("result.csv"));
+
+    let ts_data = read_ohlcv(&read_filepath)?;
     println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
 
     let mut input = String::new();
@@ -49,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let slow_period = input.trim().parse::<usize>()?;
 
     let signals =
-        sma_crossover(&ts_data.open, fast_period, slow_period).map_err(std::io::Error::other)?;
+        sma_crossover(&ts_data.close, fast_period, slow_period).map_err(std::io::Error::other)?;
     println!("Signals: {signals:?}");
 
     let equity = backtest(
@@ -61,6 +64,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .map_err(std::io::Error::other)?;
     println!("Equity: {equity:?}");
+
+    save_csv(
+        &ts_data.timestamp,
+        &equity,
+        &save_filepath,
+        &["Date", "Equity"],
+    )?;
 
     Ok(())
 }
