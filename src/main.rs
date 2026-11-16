@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Signals: {signals:?}");
 
     let equity = backtest(
-        &execution_prices,
+        execution_prices,
         &signals,
         initial_cash,
         leverage,
