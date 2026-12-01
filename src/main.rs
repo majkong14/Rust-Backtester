@@ -71,7 +71,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signals =
         sma_crossover(&ts_data.close, fast_period, slow_period).map_err(std::io::Error::other)?;
     let signals_shifted = shift_np(&signals, signals_shift, false);
-    println!("Signals: {signals_shifted:?}");
 
     let equity = backtest(
         execution_prices,
