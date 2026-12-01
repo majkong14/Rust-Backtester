@@ -6,7 +6,7 @@ mod signals;
 mod utils;
 
 use backtest::backtest;
-use data::{read_ohlcv, save_csv};
+use data::{Ohlcv, read_ohlcv, save_csv};
 use run_cfg::RunConfig;
 use signals::sma_crossover;
 use std::io;
@@ -61,7 +61,34 @@ fn read_run_config() -> Result<RunConfig, Box<dyn std::error::Error>> {
     io::stdin().read_line(&mut input)?;
     config.signals_shift = input.trim().parse::<usize>()?;
 
+    config.validate()?;
+
     Ok(config)
+}
+
+fn run_backtest(data: &Ohlcv, config: &RunConfig) -> Result<Vec<f64>, Box<dyn std::error::Error>> {
+    let execution_prices: &[f64] = match config.exec_prices {
+        'o' => &data.open,
+        'c' => &data.close,
+        _ => return Err("Enter O or C".into()),
+    };
+
+    let signals = sma_crossover(&data.close, config.fast_period, config.slow_period)
+        .map_err(std::io::Error::other)?;
+
+    let signals_shift = isize::try_from(config.signals_shift)?;
+    let signals_shifted = shift_np(&signals, signals_shift, false);
+
+    let equity = backtest(
+        execution_prices,
+        &signals_shifted,
+        config.initial_cash,
+        config.leverage,
+        config.reversed_logic,
+    )
+    .map_err(std::io::Error::other)?;
+
+    Ok(equity)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -75,37 +102,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cfg_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_config.csv"));
 
     let config = read_run_config()?;
-    config.validate()?;
 
     let ts_data = read_ohlcv(&read_filepath)?;
     println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
 
-    let signals = sma_crossover(&ts_data.close, config.fast_period, config.slow_period)
-        .map_err(std::io::Error::other)?;
-
-    let signals_shift = isize::try_from(config.signals_shift)?;
-    let signals_shifted = shift_np(&signals, signals_shift, false);
-    println!(
-        "Constructed {} signals for {ticker} SMA Crossover",
-        signals_shifted.len()
-    );
-
-    let execution_prices: &[f64] = match config.exec_prices {
-        'o' => &ts_data.open,
-        'c' => &ts_data.close,
-        _ => return Err("Enter O or C".into()),
-    };
-
-    let equity = backtest(
-        execution_prices,
-        &signals_shifted,
-        config.initial_cash,
-        config.leverage,
-        config.reversed_logic,
-    )
-    .map_err(std::io::Error::other)?;
-
-    println!("Run equity saved to {:?}", save_filepath.to_str());
+    let equity = run_backtest(&ts_data, &config)?;
 
     save_csv(
         &ts_data.timestamp,
@@ -113,9 +114,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &save_filepath,
         &["Date", "Equity"],
     )?;
+    println!("Run equity saved to {:?}", save_filepath.to_str());
 
     config.to_csv(&cfg_save_filepath)?;
-
     println!("Run config saved to {:?}", cfg_save_filepath.to_str());
 
     Ok(())
