@@ -78,3 +78,63 @@ impl RunConfig {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::RunConfig;
+    use std::fs;
+
+    #[test]
+    fn to_csv_writes_headers_and_config_values() {
+        let config = RunConfig {
+            initial_cash: 1_000.0,
+            leverage: 1.5,
+            fast_period: 10,
+            slow_period: 30,
+            signals_shift: 1,
+            exec_prices: 'o',
+            reversed_logic: false,
+        };
+        let filepath = std::env::temp_dir().join(format!(
+            "rust_backtester_run_config_{}.csv",
+            std::process::id()
+        ));
+
+        let _ = fs::remove_file(&filepath);
+        config
+            .to_csv(&filepath)
+            .expect("config CSV should be saved");
+
+        let mut reader = csv::Reader::from_path(&filepath).expect("saved CSV should be readable");
+        let headers = reader.headers().expect("CSV should have headers");
+        assert_eq!(
+            headers.iter().collect::<Vec<_>>(),
+            vec![
+                "initial_cash",
+                "leverage",
+                "fast_period",
+                "slow_period",
+                "signals_shift",
+                "exec_prices",
+                "reversed_logic",
+            ]
+        );
+
+        let record = reader
+            .records()
+            .next()
+            .expect("CSV should contain a config row")
+            .expect("config row should be valid CSV");
+        assert_eq!(
+            record.iter().collect::<Vec<_>>(),
+            vec!["1000", "1.5", "10", "30", "1", "o", "false"]
+        );
+        assert!(
+            reader.records().next().is_none(),
+            "CSV should have one data row"
+        );
+
+        drop(reader);
+        fs::remove_file(filepath).expect("temporary CSV should be removed");
+    }
+}
