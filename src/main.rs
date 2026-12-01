@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let save_dir = std::env::var("SAVE_DIR")?;
     let read_filepath = std::path::Path::new(&read_dir).join(format!("{ticker}.csv"));
     let save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_result.csv"));
+    let cfg_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_config.csv"));
 
     let ts_data = read_ohlcv(&read_filepath)?;
     println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
@@ -105,6 +106,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &save_filepath,
         &["Date", "Equity"],
     )?;
+
+    config.to_csv(&cfg_save_filepath)?;
 
     Ok(())
 }

@@ -1,4 +1,5 @@
 use std::io;
+use std::path::Path;
 
 #[derive(Default)]
 pub struct RunConfig {
@@ -44,6 +45,35 @@ impl RunConfig {
         if !matches!(self.exec_prices, 'o' | 'c') {
             return Err(io::Error::other("exec_prices must be 'o' or 'c'").into());
         }
+
+        Ok(())
+    }
+
+    pub fn to_csv(&self, save_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        let headers = [
+            "initial_cash",
+            "leverage",
+            "fast_period",
+            "slow_period",
+            "signals_shift",
+            "exec_prices",
+            "reversed_logic",
+        ];
+
+        let mut writer = csv::Writer::from_path(save_dir)?;
+        writer.write_record(headers)?;
+
+        writer.write_record(&[
+            self.initial_cash.to_string(),
+            self.leverage.to_string(),
+            self.fast_period.to_string(),
+            self.slow_period.to_string(),
+            self.signals_shift.to_string(),
+            self.exec_prices.to_string(),
+            self.reversed_logic.to_string(),
+        ])?;
+
+        writer.flush()?;
 
         Ok(())
     }
