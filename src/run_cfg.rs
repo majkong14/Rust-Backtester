@@ -49,7 +49,7 @@ impl RunConfig {
         Ok(())
     }
 
-    pub fn to_csv(&self, save_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn to_csv(&self, filepath: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let headers = [
             "initial_cash",
             "leverage",
@@ -60,7 +60,7 @@ impl RunConfig {
             "reversed_logic",
         ];
 
-        let mut writer = csv::Writer::from_path(save_dir)?;
+        let mut writer = csv::Writer::from_path(filepath)?;
         writer.write_record(headers)?;
 
         writer.write_record(&[
