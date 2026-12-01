@@ -1,161 +1,151 @@
 # Rust Backtester
 
-A hands-on project for learning Rust by implementing the same small backtester
-in several programming styles. The starting point is a familiar problem from
-Python: a single-instrument SMA crossover strategy.
+A learning project for building a small SMA crossover backtester in Rust. The
+same strategy will be implemented in three stages: with functions, with structs
+and methods, and as a synchronous event-driven system. The current program is
+the function-oriented implementation.
 
-The goal is to learn the language through working code: variables, functions,
-ownership and borrowing, iterators, structs, traits, generics, file I/O, and
-event processing.
+The project focuses on Rust fundamentals through working code: ownership and
+borrowing, iterators, error handling, modules, testing, and CSV file I/O.
 
 ## Roadmap
 
-Each stage and substage belongs on a separate branch. The branch names below
-describe the planned implementations.
+Each implementation stage is kept on its own branch so its behavior can be
+compared with the other stages.
 
-| Stage | Approach | Expected result | Branch |
+| Stage | Approach | Planned result | Branch |
 | --- | --- | --- | --- |
-| 1 | Functional | Indicator and signal functions, explicit state, and a simple procedural backtest loop | `feature/functional` |
-| 1.1 | Functional with vectorization | Explore array-based calculations while preserving the execution rules | `feature/functional-vectorized` |
-| 2 | Structs and methods | Model indicators, signals, and the backtester with `struct` and `impl`; introduce traits and generics where useful | `feature/structs` |
-| 2.1 | Structs with vectorization | Apply vectorized calculations within the same design | `feature/structs-vectorized` |
-| 3 | Event-driven | Explicit events, a queue, and a synchronous processing loop | `feature/event-driven` |
-| 3.1 | Asynchronous events | Replace the synchronous processing loop with an asynchronous implementation | `feature/event-driven-async` |
+| 1 | Functional | Free functions for indicators, signals, configuration input, and backtesting | `feature/functional` |
+| 1.1 | Functional with vectorization | Explore array-based calculations while preserving execution rules | `feature/functional-vectorized` |
+| 2 | Structs and methods | Model the same behavior with structs, methods, and useful traits | `feature/structs` |
+| 2.1 | Structs with vectorization | Apply vectorized calculations within that design | `feature/structs-vectorized` |
+| 3 | Event-driven | Process explicit events in a synchronous loop | `feature/event-driven` |
+| 3.1 | Asynchronous events | Explore asynchronous event processing | `feature/event-driven-async` |
 
-Stage 2 explores OOP through Rust's composition, methods, and traits. Stateful
-position sizing may still require an ordered pass in the vectorized versions.
-The asynchronous stage explores scheduling while preserving deterministic
-historical execution.
+The functional implementation is complete as a working prototype. Further
+stages should preserve its tested behavior. Stateful position accounting still
+requires processing observations in order, including in vectorized versions.
 
-Further stages can be added as the project develops.
+## Current behavior
 
-## Current state
+The program:
 
-Stage 1 is in progress. The project currently includes:
+1. Reads OHLCV data from a CSV file.
+2. Prompts for execution prices, initial cash, leverage, reverse logic, fast
+   and slow SMA periods, and signal shift.
+3. Calculates both SMAs from `Close` and creates a long/flat crossover signal.
+4. Shifts the signal by the requested number of rows. The shift must be at
+   least one row so a close-based signal is not executed on the same row.
+5. Runs the backtest and writes equity, signed position weights, and the run
+   configuration to CSV files.
 
-- An SMA function returning `Result<Vec<Option<f64>>, &'static str>`.
-- A crossover signal function returning `Result<Vec<bool>, &'static str>`.
-- A functional backtest that applies each signal at the next price observation
-  and returns an equity series.
-- Interactive terminal input for prices, initial cash, leverage, reverse
-  logic, and the two SMA periods.
-- Unit tests for indicator windows, signal changes, warm-up, equality,
-  backtest equity, leverage, reverse logic, no-entry behavior, and a signal on
-  the final observation.
+For each bar, the backtester uses the selected `Open` or `Close` series for
+execution and valuation. On an entry it sizes whole lots as
+`floor(leverage * cash / price)`. Reverse logic opens a short position. The
+position is held until the signal becomes false. There are no commissions,
+slippage, or interest charges.
 
-The backtest currently uses one supplied price series for both signal timing
-and valuation. It applies the previous observation's signal at the current
-observation and calculates equity at that same price. Separate open and close
-prices, whole-share accounting, portfolio weights, CSV loading, and comparison
-with the frozen reference fixtures remain to be implemented.
-
-## Source layout
+Equity is calculated as:
 
 ```text
-src/
-  main.rs        Terminal input, signal calculation, and backtest output
-  backtest.rs    Functional backtest loop and its tests
-  indicators.rs  SMA calculation and indicator tests
-  signals.rs     SMA crossover decisions and signal tests
-docs/fixtures/   Frozen reference data, trading rules, and a CSV verifier
+equity = cash + signed_position_lots * price
+weight = signed_position_lots * price / equity
 ```
 
-## One strategy, one reference result
+The weight is positive for a long position, negative for a short position, and
+zero while flat. If equity becomes non-finite or non-positive, the backtest
+returns an error because the weight cannot be calculated meaningfully.
 
-Every implementation uses the same frozen inputs and trading rules:
+## OHLCV input
 
-- One instrument: SPY, with SMA(50) and SMA(200) calculated from closing prices.
-- Hold a long position when SMA(50) is above SMA(200); otherwise hold cash.
-- Make decisions after the close and execute at the next trading session's open.
-- Start with USD 10,000, trade whole shares, and use no leverage or trading costs.
+The input file is named `{TICKER}.csv` and must contain these columns in this
+order:
 
-The reference data lives in [`docs/fixtures/`](docs/fixtures/README.md). Equity,
-actual portfolio weights, positions, and fills must match across all stages.
-Dates, signals, and share quantities must match exactly; floating-point values
-use the documented numerical tolerance.
+```csv
+Date,Open,High,Low,Close,Volume
+```
 
-## Project conventions
+Dates use `YYYY-MM-DD`. OHLCV rows must have increasing dates, finite prices,
+positive OHLC values, non-negative volume, and valid candle bounds.
 
-- Build each milestone in its own branch and keep completed versions available
-  for comparison.
-- Preserve the strategy and accounting rules when changing the architecture.
-- Keep the learning steps small and explain the Rust concepts they introduce.
-- Keep this repository self-contained: exclude private project names, source
-  code, internal paths, and dependencies on private repositories.
-- Preserve the existing fixture CSVs as fixed reference inputs and outputs.
-  New datasets should have explicit source and redistribution terms.
-- Leave changes in the working tree for review; the repository owner creates
-  commits manually.
+Set these environment variables in a local `.env` file:
 
-## Getting started
+```dotenv
+READ_DIR=/path/to/ohlcv
+SAVE_DIR=/path/to/results
+TICKER=SYMBOL
+```
 
-With Rust and Cargo available in the shell, start the interactive program:
+`READ_DIR` and `SAVE_DIR` are directories. `.env` is ignored by Git; keep local
+paths and credentials out of tracked files.
+
+Run the program from the repository root:
 
 ```sh
 cargo run --offline
 ```
 
-Enter the requested values, one per line:
+The program asks for the following values, one per line:
 
-1. Prices separated by spaces, using a decimal point for fractional values.
-2. Initial cash.
-3. Leverage, greater than zero.
-4. Reverse logic: `Y` or `N` (case-insensitive).
-5. The fast SMA period.
-6. The slow SMA period.
+1. Execution price: `O` for Open or `C` for Close.
+2. Initial cash, greater than zero.
+3. Leverage, finite and greater than zero.
+4. Reverse logic: `Y` or `N`.
+5. Fast SMA period, greater than zero.
+6. Slow SMA period, greater than zero.
+7. Signal shift in bars, at least one.
 
-For example:
+## Output files
+
+For ticker `SYMBOL`, the program writes these files under `SAVE_DIR`:
+
+- `SYMBOL_equity.csv`: date and account equity.
+- `SYMBOL_weights.csv`: date and signed asset exposure weight.
+- `SYMBOL_config.csv`: the parameters used for the run.
+
+The reference fixture in [`docs/fixtures/`](docs/fixtures/README.md) records
+equity, separate asset and cash weights, positions, signals, and fills. The
+current program does not yet match that full accounting contract: it marks
+equity at the selected execution-price series and writes only the signed asset
+weight. Fixture parity remains future work.
+
+## Source layout
 
 ```text
-1 2 3 2 1 2 3
-10000
-1
-n
-2
-3
+src/
+  main.rs        Connects configuration, data loading, backtest, and output
+  data.rs        Reads and validates OHLCV CSV; writes result CSV files
+  run_cfg.rs     Run configuration, validation, and configuration CSV output
+  runners.rs     Reads interactive parameters and composes a backtest run
+  backtest.rs    Ordered position accounting and its tests
+  indicators.rs  SMA calculation and indicator tests
+  signals.rs     SMA crossover decisions and signal tests
+  utils.rs       Series shifting and its tests
+docs/fixtures/   Frozen reference inputs, outputs, and verifier
 ```
 
-The program prints the calculated signals and the backtest result using Rust's
-debug formatting (for example, `Equity: Ok([...])`). Input parsing and I/O
-errors are propagated from `main`; invalid reverse-logic input returns an
-error. Signal-construction errors currently cause a panic through `expect`.
+## Tests and local checks
 
-Each period must be positive and no greater than the number of input prices.
-
-Each signal describes the desired position after that session's close:
-`true` means hold shares, and `false` means hold cash. A missing SMA during
-warm-up produces `false`; equal averages also produce `false`. The current
-prototype applies the signal at the next price observation; until separate
-Open prices are loaded, that observation is the execution and valuation price.
-Reverse logic multiplies the position return by `-1.0` while preserving the
-same signal-entry and exit timing.
-
-Run the Rust unit tests with:
+Run the Rust tests and fixture verifier with:
 
 ```sh
 cargo test --offline
-```
-
-To verify the saved fixtures with Python 3 and its standard library:
-
-```sh
 python3 docs/fixtures/verify_fixtures.py
 ```
 
-## Local commit checks
-
-Enable the repository's pre-commit hook after cloning:
+The pre-commit hook checks formatting, offline tests, Clippy warnings, and
+whitespace. Enable it after cloning and run it manually with:
 
 ```sh
 git config --local core.hooksPath .githooks
-```
-
-Before each commit, the hook checks formatting, runs offline tests, treats
-Clippy warnings as errors, and checks whitespace in both staged and unstaged
-changes. A failed check blocks the commit.
-
-Run the same checks manually with:
-
-```sh
 .githooks/pre-commit
 ```
+
+## Project conventions
+
+- Keep each implementation stage on its own branch for comparison.
+- Preserve the trading rules and use the same fixtures to check parity.
+- Keep learning steps small and explain the Rust concepts they introduce.
+- Exclude private names, code, paths, and dependencies on private repositories.
+- Add new datasets only with clear source and redistribution terms.
+- Leave changes in the working tree; the repository owner creates commits.
