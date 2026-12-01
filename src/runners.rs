@@ -1,0 +1,163 @@
+use crate::backtest::backtest;
+use crate::data::Ohlcv;
+use crate::run_cfg::RunConfig;
+use crate::signals::sma_crossover;
+use crate::utils::shift_np;
+use std::io;
+
+pub fn read_run_config() -> Result<RunConfig, Box<dyn std::error::Error>> {
+    let mut input = String::new();
+    let mut config = RunConfig::default();
+
+    println!("Enter execution prices - O (Open) or C (Close):");
+    io::stdin().read_line(&mut input)?;
+
+    config.exec_prices = input
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .next()
+        .ok_or("Input cannot be empty")?;
+
+    input.clear();
+    println!("Enter initial cash:");
+    io::stdin().read_line(&mut input)?;
+    config.initial_cash = input.trim().parse::<f64>()?;
+
+    input.clear();
+    println!("Enter leverage:");
+    io::stdin().read_line(&mut input)?;
+    config.leverage = input.trim().parse::<f64>()?;
+
+    input.clear();
+    println!("Reverse the logic? (Y/N):");
+    io::stdin().read_line(&mut input)?;
+
+    config.reversed_logic = match input.trim().to_ascii_lowercase().as_str() {
+        "y" => true,
+        "n" => false,
+        _ => return Err("Enter Y or N".into()),
+    };
+
+    input.clear();
+    println!("Enter fast MA period:");
+    io::stdin().read_line(&mut input)?;
+    config.fast_period = input.trim().parse::<usize>()?;
+
+    input.clear();
+    println!("Enter slow MA period:");
+    io::stdin().read_line(&mut input)?;
+    config.slow_period = input.trim().parse::<usize>()?;
+
+    input.clear();
+    println!("Enter signals shift (bars):");
+    io::stdin().read_line(&mut input)?;
+    config.signals_shift = input.trim().parse::<usize>()?;
+
+    config.validate()?;
+
+    Ok(config)
+}
+
+pub fn run_backtest(
+    data: &Ohlcv,
+    config: &RunConfig,
+) -> Result<(Vec<f64>, Vec<f64>), Box<dyn std::error::Error>> {
+    let execution_prices: &[f64] = match config.exec_prices {
+        'o' => &data.open,
+        'c' => &data.close,
+        _ => return Err("Enter O or C".into()),
+    };
+
+    let signals = sma_crossover(&data.close, config.fast_period, config.slow_period)
+        .map_err(std::io::Error::other)?;
+
+    let signals_shift = isize::try_from(config.signals_shift)?;
+    let signals_shifted = shift_np(&signals, signals_shift, false);
+
+    let result = backtest(
+        execution_prices,
+        &signals_shifted,
+        config.initial_cash,
+        config.leverage,
+        config.reversed_logic,
+    )
+    .map_err(std::io::Error::other)?;
+
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_backtest;
+    use crate::data::Ohlcv;
+    use crate::run_cfg::RunConfig;
+    use chrono::NaiveDate;
+
+    fn data_fixture() -> Ohlcv {
+        Ohlcv {
+            timestamp: (1..=7)
+                .map(|day| NaiveDate::from_ymd_opt(2024, 1, day).unwrap())
+                .collect(),
+            open: vec![10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0],
+            high: vec![11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0],
+            low: vec![0.5, 1.5, 2.5, 1.5, 0.5, 1.5, 2.5],
+            close: vec![1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 3.0],
+            volume: vec![100.0; 7],
+        }
+    }
+
+    #[test]
+    fn run_backtest_shifts_close_signals_and_executes_at_open() {
+        let data = data_fixture();
+        let config = RunConfig {
+            initial_cash: 1_000.0,
+            leverage: 1.0,
+            fast_period: 2,
+            slow_period: 3,
+            signals_shift: 1,
+            exec_prices: 'o',
+            reversed_logic: false,
+        };
+
+        let (equity, weights) = run_backtest(&data, &config).expect("backtest should succeed");
+
+        assert_eq!(
+            equity,
+            [
+                1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_076.0, 1_152.0, 1_152.0,
+            ]
+        );
+        let expected_weights = [0.0, 0.0, 0.0, 988.0 / 1_000.0, 1_064.0 / 1_076.0, 0.0, 0.0];
+        let tolerance = 1e-5;
+        assert_eq!(weights.len(), expected_weights.len());
+        for (index, (actual, expected)) in weights.iter().zip(expected_weights).enumerate() {
+            assert!(
+                (actual - expected).abs() < tolerance,
+                "weight at index {index}: expected {expected}, got {actual}"
+            );
+        }
+    }
+
+    #[test]
+    fn run_backtest_shifts_close_signals_and_executes_at_close() {
+        let data = data_fixture();
+        let config = RunConfig {
+            initial_cash: 1_000.0,
+            leverage: 1.0,
+            fast_period: 2,
+            slow_period: 3,
+            signals_shift: 1,
+            exec_prices: 'c',
+            reversed_logic: false,
+        };
+
+        let (equity, weights) = run_backtest(&data, &config).expect("backtest should succeed");
+
+        assert_eq!(
+            equity,
+            [1_000.0, 1_000.0, 1_000.0, 1_000.0, 500.0, 1_000.0, 1_000.0]
+        );
+        assert_eq!(weights, [0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
+    }
+}
