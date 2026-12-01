@@ -84,9 +84,8 @@ mod tests {
     use super::RunConfig;
     use std::fs;
 
-    #[test]
-    fn to_csv_writes_headers_and_config_values() {
-        let config = RunConfig {
+    fn valid_config() -> RunConfig {
+        RunConfig {
             initial_cash: 1_000.0,
             leverage: 1.5,
             fast_period: 10,
@@ -94,7 +93,85 @@ mod tests {
             signals_shift: 1,
             exec_prices: 'o',
             reversed_logic: false,
-        };
+        }
+    }
+
+    #[test]
+    fn validate_accepts_valid_config() {
+        assert!(valid_config().validate().is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_non_positive_initial_cash() {
+        let mut config = valid_config();
+        config.initial_cash = 0.0;
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn validate_rejects_non_finite_initial_cash() {
+        for initial_cash in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut config = valid_config();
+            config.initial_cash = initial_cash;
+
+            assert!(config.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn validate_rejects_non_positive_leverage() {
+        let mut config = valid_config();
+        config.leverage = 0.0;
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn validate_rejects_non_finite_leverage() {
+        for leverage in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut config = valid_config();
+            config.leverage = leverage;
+
+            assert!(config.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn validate_rejects_zero_fast_period() {
+        let mut config = valid_config();
+        config.fast_period = 0;
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn validate_rejects_zero_slow_period() {
+        let mut config = valid_config();
+        config.slow_period = 0;
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn validate_rejects_zero_signals_shift() {
+        let mut config = valid_config();
+        config.signals_shift = 0;
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn validate_rejects_invalid_execution_price() {
+        let mut config = valid_config();
+        config.exec_prices = 'x';
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn to_csv_writes_headers_and_config_values() {
+        let config = valid_config();
         let filepath = std::env::temp_dir().join(format!(
             "rust_backtester_run_config_{}.csv",
             std::process::id()
