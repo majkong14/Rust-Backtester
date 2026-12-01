@@ -75,7 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("Shift value must be in [1, inf]".into());
     }
 
-    _ = config.validate()?;
+    config.validate()?;
 
     let signals = sma_crossover(&ts_data.close, config.fast_period, config.slow_period)
         .map_err(std::io::Error::other)?;
