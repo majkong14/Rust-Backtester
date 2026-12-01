@@ -67,6 +67,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Enter signals shift (bars):");
     io::stdin().read_line(&mut input)?;
     let signals_shift = input.trim().parse::<isize>()?;
+    if signals_shift < 1 {
+        return Err("Shift value must be in [1, inf]".into());
+    }
 
     let signals =
         sma_crossover(&ts_data.close, fast_period, slow_period).map_err(std::io::Error::other)?;
