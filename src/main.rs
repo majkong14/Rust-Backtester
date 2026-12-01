@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &wts_save_filepath,
         &["Date", "Weights"],
     )?;
-    println!("Run weights saved to {:?}", eqt_save_filepath.to_str());
+    println!("Run weights saved to {:?}", wts_save_filepath.to_str());
 
     config.to_csv(&cfg_save_filepath)?;
     println!("Run config saved to {:?}", cfg_save_filepath.to_str());
