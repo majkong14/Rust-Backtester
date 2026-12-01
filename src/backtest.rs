@@ -52,6 +52,9 @@ pub fn backtest(
         }
 
         equity[t] = cash + position * curr_price;
+        if !equity[t].is_finite() || equity[t] <= 0.0 {
+            return Err("Equity must be finite and positive");
+        }
         weights[t] = position * curr_price / equity[t];
     }
 
@@ -394,5 +397,14 @@ mod tests {
             leverage,
             reversed_logic,
         )
+    }
+
+    #[test]
+    fn test_equity_zero_returns_error() {
+        let prices = &[100.0, 100.0, 50.0];
+        let signals = &[false, true, true];
+        let expected_err = "Equity must be finite and positive";
+
+        test_backtest_err(expected_err, prices, signals, 1_000.0, 2.0, false)
     }
 }

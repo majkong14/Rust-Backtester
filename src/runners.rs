@@ -94,18 +94,22 @@ mod tests {
     use crate::run_cfg::RunConfig;
     use chrono::NaiveDate;
 
-    #[test]
-    fn run_backtest_shifts_close_signals_and_executes_at_open() {
-        let data = Ohlcv {
+    fn data_fixture() -> Ohlcv {
+        Ohlcv {
             timestamp: (1..=7)
                 .map(|day| NaiveDate::from_ymd_opt(2024, 1, day).unwrap())
                 .collect(),
             open: vec![10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0],
             high: vec![11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0],
-            low: vec![9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0],
+            low: vec![0.5, 1.5, 2.5, 1.5, 0.5, 1.5, 2.5],
             close: vec![1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 3.0],
             volume: vec![100.0; 7],
-        };
+        }
+    }
+
+    #[test]
+    fn run_backtest_shifts_close_signals_and_executes_at_open() {
+        let data = data_fixture();
         let config = RunConfig {
             initial_cash: 1_000.0,
             leverage: 1.0,
@@ -133,5 +137,27 @@ mod tests {
                 "weight at index {index}: expected {expected}, got {actual}"
             );
         }
+    }
+
+    #[test]
+    fn run_backtest_shifts_close_signals_and_executes_at_close() {
+        let data = data_fixture();
+        let config = RunConfig {
+            initial_cash: 1_000.0,
+            leverage: 1.0,
+            fast_period: 2,
+            slow_period: 3,
+            signals_shift: 1,
+            exec_prices: 'c',
+            reversed_logic: false,
+        };
+
+        let (equity, weights) = run_backtest(&data, &config).expect("backtest should succeed");
+
+        assert_eq!(
+            equity,
+            [1_000.0, 1_000.0, 1_000.0, 1_000.0, 500.0, 1_000.0, 1_000.0]
+        );
+        assert_eq!(weights, [0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
     }
 }
