@@ -12,19 +12,7 @@ use signals::sma_crossover;
 use std::io;
 use utils::shift_np;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    dotenvy::dotenv()?;
-
-    let ticker = std::env::var("TICKER")?;
-    let read_dir = std::env::var("READ_DIR")?;
-    let save_dir = std::env::var("SAVE_DIR")?;
-    let read_filepath = std::path::Path::new(&read_dir).join(format!("{ticker}.csv"));
-    let save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_result.csv"));
-    let cfg_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_config.csv"));
-
-    let ts_data = read_ohlcv(&read_filepath)?;
-    println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
-
+fn read_run_config() -> Result<RunConfig, Box<dyn std::error::Error>> {
     let mut input = String::new();
     let mut config = RunConfig::default();
 
@@ -72,19 +60,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Enter signals shift (bars):");
     io::stdin().read_line(&mut input)?;
     config.signals_shift = input.trim().parse::<usize>()?;
-    if config.signals_shift < 1 {
-        return Err("Shift value must be in [1, inf]".into());
-    }
 
+    Ok(config)
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv()?;
+
+    let ticker = std::env::var("TICKER")?;
+    let read_dir = std::env::var("READ_DIR")?;
+    let save_dir = std::env::var("SAVE_DIR")?;
+    let read_filepath = std::path::Path::new(&read_dir).join(format!("{ticker}.csv"));
+    let save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_result.csv"));
+    let cfg_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_config.csv"));
+
+    let config = read_run_config()?;
     config.validate()?;
+
+    let ts_data = read_ohlcv(&read_filepath)?;
+    println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
 
     let signals = sma_crossover(&ts_data.close, config.fast_period, config.slow_period)
         .map_err(std::io::Error::other)?;
 
     let signals_shift = isize::try_from(config.signals_shift)?;
     let signals_shifted = shift_np(&signals, signals_shift, false);
+    println!(
+        "Constructed {} signals for {ticker} SMA Crossover",
+        signals_shifted.len()
+    );
 
-    input.clear();
     let execution_prices: &[f64] = match config.exec_prices {
         'o' => &ts_data.open,
         'c' => &ts_data.close,
@@ -100,6 +105,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .map_err(std::io::Error::other)?;
 
+    println!("Run equity saved to {:?}", save_filepath.to_str());
+
     save_csv(
         &ts_data.timestamp,
         &equity,
@@ -108,6 +115,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
 
     config.to_csv(&cfg_save_filepath)?;
+
+    println!("Run config saved to {:?}", cfg_save_filepath.to_str());
 
     Ok(())
 }
