@@ -4,7 +4,7 @@ pub fn backtest(
     initial_cash: f64,
     leverage: f64,
     reversed_logic: bool,
-) -> Result<Vec<f64>, &'static str> {
+) -> Result<(Vec<f64>, Vec<f64>), &'static str> {
     //checks
     {
         if prices.len() != signals.len() {
@@ -28,7 +28,8 @@ pub fn backtest(
     let mut lots = 0.0;
     let mut position = 0.0;
     let mut cash = initial_cash;
-    let mut result = vec![initial_cash; signals.len()];
+    let mut equity = vec![initial_cash; signals.len()];
+    let mut weights = vec![0.0; signals.len()];
 
     let trading_dir = (-1.0_f64).powi(reversed_logic as i32);
 
@@ -50,10 +51,11 @@ pub fn backtest(
             }
         }
 
-        result[t] = cash + position * curr_price;
+        equity[t] = cash + position * curr_price;
+        weights[t] = position * curr_price / equity[t];
     }
 
-    Ok(result)
+    Ok((equity, weights))
 }
 
 #[cfg(test)]
@@ -71,27 +73,35 @@ mod tests {
     //test template functions
     fn test_backtest_equity(
         expected_eq: &[f64],
+        expected_weights: &[f64],
         prices: &[f64],
         signals: &[bool],
         initial_cash: f64,
         leverage: f64,
         reversed_logic: bool,
     ) {
-        let actual_eq = backtest(prices, signals, initial_cash, leverage, reversed_logic);
+        let actual = backtest(prices, signals, initial_cash, leverage, reversed_logic);
 
-        let actual_eq = match actual_eq {
+        let (actual_eq, actual_weights) = match actual {
             Ok(values) => values,
             Err(error) => panic!("backtest returned an error: {error}"),
         };
 
         assert_eq!(actual_eq.len(), expected_eq.len());
+        assert_eq!(actual_weights.len(), expected_weights.len());
 
         assert!(
             actual_eq
                 .iter()
                 .zip(expected_eq.iter())
                 .all(|(a, b)| cmp_with_tol(*a, *b, TOL))
-        )
+        );
+        assert!(
+            actual_weights
+                .iter()
+                .zip(expected_weights.iter())
+                .all(|(a, b)| cmp_with_tol(*a, *b, TOL))
+        );
     }
 
     fn test_backtest_err(
@@ -120,11 +130,13 @@ mod tests {
         // The signals are already aligned with execution prices.
         // At 110, the account buys 9 shares and keeps 10 in cash.
         let expected_eq = &[1000.0, 1000.0, 1090.0, 1180.0];
+        let expected_weights = &[0.0, 0.99, 1080.0 / 1090.0, 0.0];
         let prices = &[100.0, 110.0, 120.0, 130.0];
         let signals = &[false, true, true, false];
 
         test_backtest_equity(
             expected_eq,
+            expected_weights,
             prices,
             signals,
             initial_cash,
@@ -140,11 +152,13 @@ mod tests {
         let reversed_logic: bool = false;
 
         let expected_eq = &[1000.0; 4];
+        let expected_weights = &[0.0; 4];
         let prices = &[100.0, 110.0, 120.0, 130.0];
         let signals = &[false; 4];
 
         test_backtest_equity(
             expected_eq,
+            expected_weights,
             prices,
             signals,
             initial_cash,
@@ -160,12 +174,14 @@ mod tests {
         let reversed_logic: bool = false;
 
         let expected_eq = &[1000.0; 4];
+        let expected_weights = &[0.0, 0.0, 0.0, 0.91];
         let prices = &[100.0, 110.0, 120.0, 130.0];
         // The aligned signal opens at the final price; there is no later bar.
         let signals = &[false, false, false, true];
 
         test_backtest_equity(
             expected_eq,
+            expected_weights,
             prices,
             signals,
             initial_cash,
@@ -182,11 +198,13 @@ mod tests {
 
         // 18 shares at 110; the remaining cash is -980 (borrowed amount).
         let expected_eq = &[1000.0, 1000.0, 1180.0, 1360.0];
+        let expected_weights = &[0.0, 1.98, 2160.0 / 1180.0, 0.0];
         let prices = &[100.0, 110.0, 120.0, 130.0];
         let signals = &[false, true, true, false];
 
         test_backtest_equity(
             expected_eq,
+            expected_weights,
             prices,
             signals,
             initial_cash,
@@ -203,11 +221,13 @@ mod tests {
 
         // Short 9 shares at 110; proceeds stay in cash until the cover.
         let expected_eq = &[1000.0, 1000.0, 910.0, 820.0];
+        let expected_weights = &[0.0, -0.99, -1080.0 / 910.0, 0.0];
         let prices = &[100.0, 110.0, 120.0, 130.0];
         let signals = &[false, true, true, false];
 
         test_backtest_equity(
             expected_eq,
+            expected_weights,
             prices,
             signals,
             initial_cash,

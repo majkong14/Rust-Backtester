@@ -16,7 +16,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let read_dir = std::env::var("READ_DIR")?;
     let save_dir = std::env::var("SAVE_DIR")?;
     let read_filepath = std::path::Path::new(&read_dir).join(format!("{ticker}.csv"));
-    let save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_result.csv"));
+    let eqt_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_equity.csv"));
+    let wts_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_weights.csv"));
     let cfg_save_filepath = std::path::Path::new(&save_dir).join(format!("{ticker}_config.csv"));
 
     let config = read_run_config()?;
@@ -24,15 +25,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ts_data = read_ohlcv(&read_filepath)?;
     println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
 
-    let equity = run_backtest(&ts_data, &config)?;
+    let (equity, weights) = run_backtest(&ts_data, &config)?;
 
     save_csv(
         &ts_data.timestamp,
         &equity,
-        &save_filepath,
+        &eqt_save_filepath,
         &["Date", "Equity"],
     )?;
-    println!("Run equity saved to {:?}", save_filepath.to_str());
+    println!("Run equity saved to {:?}", eqt_save_filepath.to_str());
+
+    save_csv(
+        &ts_data.timestamp,
+        &weights,
+        &wts_save_filepath,
+        &["Date", "Weights"],
+    )?;
+    println!("Run weights saved to {:?}", eqt_save_filepath.to_str());
 
     config.to_csv(&cfg_save_filepath)?;
     println!("Run config saved to {:?}", cfg_save_filepath.to_str());

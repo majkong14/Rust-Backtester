@@ -62,7 +62,7 @@ pub fn read_run_config() -> Result<RunConfig, Box<dyn std::error::Error>> {
 pub fn run_backtest(
     data: &Ohlcv,
     config: &RunConfig,
-) -> Result<Vec<f64>, Box<dyn std::error::Error>> {
+) -> Result<(Vec<f64>, Vec<f64>), Box<dyn std::error::Error>> {
     let execution_prices: &[f64] = match config.exec_prices {
         'o' => &data.open,
         'c' => &data.close,
@@ -75,7 +75,7 @@ pub fn run_backtest(
     let signals_shift = isize::try_from(config.signals_shift)?;
     let signals_shifted = shift_np(&signals, signals_shift, false);
 
-    let equity = backtest(
+    let result = backtest(
         execution_prices,
         &signals_shifted,
         config.initial_cash,
@@ -84,7 +84,7 @@ pub fn run_backtest(
     )
     .map_err(std::io::Error::other)?;
 
-    Ok(equity)
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -116,7 +116,7 @@ mod tests {
             reversed_logic: false,
         };
 
-        let equity = run_backtest(&data, &config).expect("backtest should succeed");
+        let (equity, weights) = run_backtest(&data, &config).expect("backtest should succeed");
 
         assert_eq!(
             equity,
@@ -124,5 +124,14 @@ mod tests {
                 1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_076.0, 1_152.0, 1_152.0,
             ]
         );
+        let expected_weights = [0.0, 0.0, 0.0, 988.0 / 1_000.0, 1_064.0 / 1_076.0, 0.0, 0.0];
+        let tolerance = 1e-5;
+        assert_eq!(weights.len(), expected_weights.len());
+        for (index, (actual, expected)) in weights.iter().zip(expected_weights).enumerate() {
+            assert!(
+                (actual - expected).abs() < tolerance,
+                "weight at index {index}: expected {expected}, got {actual}"
+            );
+        }
     }
 }
