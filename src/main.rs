@@ -1,11 +1,13 @@
 mod backtest;
 mod data;
 mod indicators;
+mod run_cfg;
 mod signals;
 mod utils;
 
 use backtest::backtest;
 use data::{read_ohlcv, save_csv};
+use run_cfg::RunConfig;
 use signals::sma_crossover;
 use std::io;
 use utils::shift_np;
@@ -23,31 +25,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Loaded {} OHLCV rows for {ticker}", ts_data.timestamp.len());
 
     let mut input = String::new();
+    let mut config = RunConfig::default();
 
-    println!("Enter execution prices:");
+    println!("Enter execution prices - O (Open) or C (Close):");
     io::stdin().read_line(&mut input)?;
 
-    let execution_prices: &[f64] = match input.trim().to_ascii_lowercase().as_str() {
-        "o" => &ts_data.open,
-        "c" => &ts_data.close,
-        _ => return Err("Enter O or C".into()),
-    };
+    config.exec_prices = input
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .next()
+        .ok_or("Input cannot be empty")?;
 
     input.clear();
     println!("Enter initial cash:");
     io::stdin().read_line(&mut input)?;
-    let initial_cash = input.trim().parse::<f64>()?;
+    config.initial_cash = input.trim().parse::<f64>()?;
 
     input.clear();
     println!("Enter leverage:");
     io::stdin().read_line(&mut input)?;
-    let leverage = input.trim().parse::<f64>()?;
+    config.leverage = input.trim().parse::<f64>()?;
 
     input.clear();
     println!("Reverse the logic? (Y/N):");
     io::stdin().read_line(&mut input)?;
 
-    let reversed_logic = match input.trim().to_ascii_lowercase().as_str() {
+    config.reversed_logic = match input.trim().to_ascii_lowercase().as_str() {
         "y" => true,
         "n" => false,
         _ => return Err("Enter Y or N".into()),
@@ -56,31 +60,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     input.clear();
     println!("Enter fast MA period:");
     io::stdin().read_line(&mut input)?;
-    let fast_period = input.trim().parse::<usize>()?;
+    config.fast_period = input.trim().parse::<usize>()?;
 
     input.clear();
     println!("Enter slow MA period:");
     io::stdin().read_line(&mut input)?;
-    let slow_period = input.trim().parse::<usize>()?;
+    config.slow_period = input.trim().parse::<usize>()?;
 
     input.clear();
     println!("Enter signals shift (bars):");
     io::stdin().read_line(&mut input)?;
-    let signals_shift = input.trim().parse::<isize>()?;
-    if signals_shift < 1 {
+    config.signals_shift = input.trim().parse::<usize>()?;
+    if config.signals_shift < 1 {
         return Err("Shift value must be in [1, inf]".into());
     }
 
-    let signals =
-        sma_crossover(&ts_data.close, fast_period, slow_period).map_err(std::io::Error::other)?;
+    _ = config.validate()?;
+
+    let signals = sma_crossover(&ts_data.close, config.fast_period, config.slow_period)
+        .map_err(std::io::Error::other)?;
+
+    let signals_shift = isize::try_from(config.signals_shift)?;
     let signals_shifted = shift_np(&signals, signals_shift, false);
+
+    input.clear();
+    let execution_prices: &[f64] = match config.exec_prices {
+        'o' => &ts_data.open,
+        'c' => &ts_data.close,
+        _ => return Err("Enter O or C".into()),
+    };
 
     let equity = backtest(
         execution_prices,
         &signals_shifted,
-        initial_cash,
-        leverage,
-        reversed_logic,
+        config.initial_cash,
+        config.leverage,
+        config.reversed_logic,
     )
     .map_err(std::io::Error::other)?;
 
