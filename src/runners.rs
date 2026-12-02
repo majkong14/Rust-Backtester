@@ -1,4 +1,3 @@
-use crate::backtest::backtest;
 use crate::data::Ohlcv;
 use crate::run_cfg::RunConfig;
 use crate::signals::sma_crossover;
@@ -59,13 +58,13 @@ pub fn read_run_config() -> Result<RunConfig, Box<dyn std::error::Error>> {
     Ok(config)
 }
 
-pub fn run_backtest(
+pub fn prepare_backtest(
     data: &Ohlcv,
     config: &RunConfig,
-) -> Result<(Vec<f64>, Vec<f64>), Box<dyn std::error::Error>> {
-    let execution_prices: &[f64] = match config.exec_prices {
-        'o' => &data.open,
-        'c' => &data.close,
+) -> Result<(Vec<f64>, Vec<bool>), Box<dyn std::error::Error>> {
+    let execution_prices: Vec<f64> = match config.exec_prices {
+        'o' => data.open.to_vec(),
+        'c' => data.close.to_vec(),
         _ => return Err("Enter O or C".into()),
     };
 
@@ -75,21 +74,13 @@ pub fn run_backtest(
     let signals_shift = isize::try_from(config.signals_shift)?;
     let signals_shifted = shift_np(&signals, signals_shift, false);
 
-    let result = backtest(
-        execution_prices,
-        &signals_shifted,
-        config.initial_cash,
-        config.leverage,
-        config.reversed_logic,
-    )
-    .map_err(std::io::Error::other)?;
-
-    Ok(result)
+    Ok((execution_prices, signals_shifted))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::run_backtest;
+    use super::prepare_backtest;
+    use crate::backtest_engine::BacktestEngine;
     use crate::data::Ohlcv;
     use crate::run_cfg::RunConfig;
     use chrono::NaiveDate;
@@ -120,7 +111,12 @@ mod tests {
             reversed_logic: false,
         };
 
-        let (equity, weights) = run_backtest(&data, &config).expect("backtest should succeed");
+        let (prices, signals) =
+            prepare_backtest(&data, &config).expect("backtest inputs should be prepared");
+        let mut backtest_engine = BacktestEngine::new(&config);
+        let (equity, weights) = backtest_engine
+            .run(&prices, &signals)
+            .expect("backtest should succeed");
 
         assert_eq!(
             equity,
@@ -152,7 +148,12 @@ mod tests {
             reversed_logic: false,
         };
 
-        let (equity, weights) = run_backtest(&data, &config).expect("backtest should succeed");
+        let (prices, signals) =
+            prepare_backtest(&data, &config).expect("backtest inputs should be prepared");
+        let mut backtest_engine = BacktestEngine::new(&config);
+        let (equity, weights) = backtest_engine
+            .run(&prices, &signals)
+            .expect("backtest should succeed");
 
         assert_eq!(
             equity,
