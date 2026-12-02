@@ -98,6 +98,38 @@ mod tests {
         }
     }
 
+    fn assert_matches_functional(
+        actual_equity: &[f64],
+        actual_weights: &[f64],
+        prices: &[f64],
+        signals: &[bool],
+        config: &RunConfig,
+    ) {
+        let (expected_equity, expected_weights) = crate::backtest::backtest(
+            prices,
+            signals,
+            config.initial_cash,
+            config.leverage,
+            config.reversed_logic,
+        )
+        .expect("functional backtest should succeed");
+
+        assert_series_close(actual_equity, &expected_equity);
+        assert_series_close(actual_weights, &expected_weights);
+    }
+
+    fn assert_series_close(actual: &[f64], expected: &[f64]) {
+        assert_eq!(actual.len(), expected.len());
+
+        for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+            let tolerance = 1e-9 + 1e-12 * expected.abs();
+            assert!(
+                (actual - expected).abs() <= tolerance,
+                "value at index {index}: expected {expected}, got {actual}, tolerance {tolerance}"
+            );
+        }
+    }
+
     #[test]
     fn run_backtest_shifts_close_signals_and_executes_at_open() {
         let data = data_fixture();
@@ -117,6 +149,8 @@ mod tests {
         let (equity, weights) = backtest_engine
             .run(&prices, &signals)
             .expect("backtest should succeed");
+
+        assert_matches_functional(&equity, &weights, &prices, &signals, &config);
 
         assert_eq!(
             equity,
@@ -154,6 +188,8 @@ mod tests {
         let (equity, weights) = backtest_engine
             .run(&prices, &signals)
             .expect("backtest should succeed");
+
+        assert_matches_functional(&equity, &weights, &prices, &signals, &config);
 
         assert_eq!(
             equity,

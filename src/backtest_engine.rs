@@ -1,9 +1,9 @@
 use crate::run_cfg::RunConfig;
 
 pub struct BacktestEngine<'a> {
-    pub config: &'a RunConfig,
-    pub cash: f64,
-    pub lots: f64,
+    config: &'a RunConfig,
+    cash: f64,
+    lots: f64,
 }
 
 impl<'a> BacktestEngine<'a> {
