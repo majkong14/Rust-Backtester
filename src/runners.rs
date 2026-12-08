@@ -72,7 +72,7 @@ pub fn prepare_backtest(
     let fast_sma = Sma::new(config.fast_period);
     let slow_sma = Sma::new(config.slow_period);
 
-    let signals = SmaCrossover::new(&fast_sma, &slow_sma)
+    let signals = SmaCrossover::new(fast_sma, slow_sma)
         .calculate(&data.close)
         .map_err(std::io::Error::other)?;
 

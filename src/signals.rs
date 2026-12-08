@@ -1,13 +1,13 @@
 use crate::indicators::Sma;
 use std::cmp::max;
 
-pub struct SmaCrossover<'a> {
-    fast_sma: &'a Sma,
-    slow_sma: &'a Sma,
+pub struct SmaCrossover {
+    fast_sma: Sma,
+    slow_sma: Sma,
 }
 
-impl<'a> SmaCrossover<'a> {
-    pub fn new(fast_ma: &'a Sma, slow_ma: &'a Sma) -> Self {
+impl SmaCrossover {
+    pub fn new(fast_ma: Sma, slow_ma: Sma) -> Self {
         Self {
             fast_sma: fast_ma,
             slow_sma: slow_ma,
@@ -53,7 +53,7 @@ mod tests {
 
         let fast_sma = Sma::new(2);
         let slow_sma = Sma::new(3);
-        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+        let crossover = SmaCrossover::new(fast_sma, slow_sma);
 
         for prices in fixtures {
             let actual = crossover.calculate(prices);
@@ -67,7 +67,7 @@ mod tests {
     fn calculate_rejects_zero_fast_period() {
         let fast_sma = Sma::new(0);
         let slow_sma = Sma::new(3);
-        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+        let crossover = SmaCrossover::new(fast_sma, slow_sma);
 
         assert!(crossover.calculate(&[1.0, 2.0, 3.0]).is_err());
     }
@@ -76,7 +76,7 @@ mod tests {
     fn calculate_rejects_zero_slow_period() {
         let fast_sma = Sma::new(2);
         let slow_sma = Sma::new(0);
-        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+        let crossover = SmaCrossover::new(fast_sma, slow_sma);
 
         assert!(crossover.calculate(&[1.0, 2.0, 3.0]).is_err());
     }
@@ -85,7 +85,7 @@ mod tests {
     fn calculate_rejects_insufficient_history() {
         let fast_sma = Sma::new(2);
         let slow_sma = Sma::new(3);
-        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+        let crossover = SmaCrossover::new(fast_sma, slow_sma);
 
         assert!(crossover.calculate(&[1.0, 2.0]).is_err());
     }
@@ -94,7 +94,7 @@ mod tests {
     fn calculate_rejects_empty_history() {
         let fast_sma = Sma::new(2);
         let slow_sma = Sma::new(3);
-        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+        let crossover = SmaCrossover::new(fast_sma, slow_sma);
 
         assert!(crossover.calculate(&[]).is_err());
     }
