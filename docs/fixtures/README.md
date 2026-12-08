@@ -71,6 +71,15 @@ abs(actual - expected) <= 1e-9 + 1e-12 * abs(expected)
 Differences in floating-point operation order must preserve trading decisions
 and share quantities.
 
+## Current Rust implementation status
+
+The functional and struct-based implementations are compared on synthetic
+unit-test inputs. The current runtime does not yet produce these complete
+fixture snapshots: it values equity using the selected execution-price series
+and writes one signed asset weight, while this reference marks holdings at the
+close and records separate asset and cash weights, positions, signals, and
+fills. Full fixture parity remains a project milestone.
+
 ## Reference result
 
 - First buy: **1993-11-12**, following the **1993-11-11** signal.

@@ -2,8 +2,8 @@
 
 A learning project for building a small SMA crossover backtester in Rust. The
 same strategy will be implemented in three stages: with functions, with structs
-and methods, and as a synchronous event-driven system. The current program is
-the function-oriented implementation.
+and methods, and as a synchronous event-driven system. The functional version
+is complete; the current branch develops the struct-based version.
 
 The project focuses on Rust fundamentals through working code: ownership and
 borrowing, iterators, error handling, modules, testing, and CSV file I/O.
@@ -17,18 +17,19 @@ compared with the other stages.
 | --- | --- | --- | --- |
 | 1 | Functional | Free functions for indicators, signals, configuration input, and backtesting | `feature/functional` |
 | 1.1 | Functional with vectorization | Explore array-based calculations while preserving execution rules | `feature/functional-vectorized` |
-| 2 | Structs and methods | Model the same behavior with structs, methods, and useful traits | `feature/structs` |
+| 2 | Structs and methods | Model the same behavior with structs and methods; add traits where they help | `feature/oop` |
 | 2.1 | Structs with vectorization | Apply vectorized calculations within that design | `feature/structs-vectorized` |
 | 3 | Event-driven | Process explicit events in a synchronous loop | `feature/event-driven` |
 | 3.1 | Asynchronous events | Explore asynchronous event processing | `feature/event-driven-async` |
 
-The functional implementation is complete as a working prototype. Further
-stages should preserve its tested behavior. Stateful position accounting still
-requires processing observations in order, including in vectorized versions.
+Stage 1 is complete as a working prototype. Stage 2 is in progress on
+`feature/oop`; its results are checked against the functional implementation.
+Stateful position accounting still requires processing observations in order,
+including in vectorized versions.
 
 ## Current behavior
 
-The program:
+The current struct-based program:
 
 1. Reads OHLCV data from a CSV file.
 2. Prompts for execution prices, initial cash, leverage, reverse logic, fast
@@ -36,8 +37,13 @@ The program:
 3. Calculates both SMAs from `Close` and creates a long/flat crossover signal.
 4. Shifts the signal by the requested number of rows. The shift must be at
    least one row so a close-based signal is not executed on the same row.
-5. Runs the backtest and writes equity, signed position weights, and the run
-   configuration to CSV files.
+5. Runs `BacktestEngine` and writes equity, signed position weights, and the
+   run configuration to CSV files.
+
+The SMA indicator and crossover signal are represented by `Sma` and
+`SmaCrossover` structs. `BacktestEngine` holds a borrowed `RunConfig` and
+mutable cash and lot state. The configuration input and series preparation
+remain free functions.
 
 For each bar, the backtester uses the selected `Open` or `Close` series for
 execution and valuation. On an entry it sizes whole lots as
@@ -117,9 +123,12 @@ src/
   data.rs        Reads and validates OHLCV CSV; writes result CSV files
   run_cfg.rs     Run configuration, validation, and configuration CSV output
   runners.rs     Reads interactive parameters and composes a backtest run
-  backtest.rs    Ordered position accounting and its tests
-  indicators.rs  SMA calculation and indicator tests
-  signals.rs     SMA crossover decisions and signal tests
+  backtest_engine.rs  Struct-based position accounting and parity tests
+  indicators.rs       Sma indicator and parity tests
+  signals.rs          SmaCrossover signal object and parity tests
+  backtest.rs         Functional reference implementation, test builds only
+  sma.rs              Functional SMA reference, test builds only
+  sma_crossover.rs    Functional crossover reference, test builds only
   utils.rs       Series shifting and its tests
 docs/fixtures/   Frozen reference inputs, outputs, and verifier
 ```
