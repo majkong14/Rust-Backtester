@@ -106,13 +106,31 @@ mod tests {
     fn assert_matches_functional(
         actual_equity: &[f64],
         actual_weights: &[f64],
-        prices: &[f64],
-        signals: &[bool],
+        actual_prices: &[f64],
+        actual_signals: &[bool],
+        data: &Ohlcv,
         config: &RunConfig,
     ) {
+        let expected_prices = match config.exec_prices {
+            'o' => &data.open,
+            'c' => &data.close,
+            _ => panic!("test config has an invalid execution price"),
+        };
+        let raw_signals = crate::sma_crossover::sma_crossover(
+            &data.close,
+            config.fast_period,
+            config.slow_period,
+        )
+        .expect("functional crossover should succeed");
+        let shift = isize::try_from(config.signals_shift).expect("test shift should fit in isize");
+        let expected_signals = crate::utils::shift_np(&raw_signals, shift, false);
+
+        assert_eq!(actual_prices, expected_prices);
+        assert_eq!(actual_signals, expected_signals);
+
         let (expected_equity, expected_weights) = crate::backtest::backtest(
-            prices,
-            signals,
+            expected_prices,
+            &expected_signals,
             config.initial_cash,
             config.leverage,
             config.reversed_logic,
@@ -155,7 +173,7 @@ mod tests {
             .run(&prices, &signals)
             .expect("backtest should succeed");
 
-        assert_matches_functional(&equity, &weights, &prices, &signals, &config);
+        assert_matches_functional(&equity, &weights, &prices, &signals, &data, &config);
 
         assert_eq!(
             equity,
@@ -194,7 +212,7 @@ mod tests {
             .run(&prices, &signals)
             .expect("backtest should succeed");
 
-        assert_matches_functional(&equity, &weights, &prices, &signals, &config);
+        assert_matches_functional(&equity, &weights, &prices, &signals, &data, &config);
 
         assert_eq!(
             equity,
