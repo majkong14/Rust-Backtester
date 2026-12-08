@@ -1,94 +1,101 @@
-use crate::indicators::sma;
+use crate::indicators::Sma;
 use std::cmp::max;
 
-pub fn sma_crossover(
-    prices: &[f64],
-    fast_period: usize,
-    slow_period: usize,
-) -> Result<Vec<bool>, &'static str> {
-    let mut result = vec![false; prices.len()];
+pub struct SmaCrossover<'a> {
+    fast_sma: &'a Sma,
+    slow_sma: &'a Sma,
+}
 
-    if prices.len() < max(fast_period, slow_period) {
-        return Err(
-            "Length of prices supplied must be equal or bigger than the MAX(fast_period, slow_period))",
-        );
+impl<'a> SmaCrossover<'a> {
+    pub fn new(fast_ma: &'a Sma, slow_ma: &'a Sma) -> Self {
+        Self {
+            fast_sma: fast_ma,
+            slow_sma: slow_ma,
+        }
     }
 
-    let fast_ma = sma(prices, fast_period)?;
-    let slow_ma = sma(prices, slow_period)?;
+    pub fn calculate(&self, prices: &[f64]) -> Result<Vec<bool>, &'static str> {
+        let mut result = vec![false; prices.len()];
 
-    for (i, (fast, slow)) in fast_ma.iter().zip(&slow_ma).enumerate() {
-        result[i] = match (fast, slow) {
-            (Some(fast), Some(slow)) => *fast > *slow,
-            _ => false,
-        };
+        if prices.len() < max(self.fast_sma.period(), self.slow_sma.period()) {
+            return Err(
+                "Length of prices supplied must be equal or bigger than the MAX(fast_period, slow_period))",
+            );
+        }
+
+        let fast_sma = self.fast_sma.calculate(prices)?;
+        let slow_sma = self.slow_sma.calculate(prices)?;
+
+        for (i, (fast, slow)) in fast_sma.iter().zip(&slow_sma).enumerate() {
+            result[i] = match (fast, slow) {
+                (Some(fast), Some(slow)) => *fast > *slow,
+                _ => false,
+            };
+        }
+
+        Ok(result)
     }
-
-    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::sma_crossover;
+    use super::SmaCrossover;
+    use crate::indicators::Sma;
 
-    fn prices_fixture() -> Vec<f64> {
-        vec![1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 3.0]
+    #[test]
+    fn calculate_matches_functional_sma_crossover() {
+        let fixtures: [&[f64]; 4] = [
+            &[1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 3.0],
+            &[1.0, 2.0, 3.0, 4.0, 5.0],
+            &[5.0, 4.0, 3.0, 2.0, 1.0],
+            &[3.0, 3.0, 3.0, 3.0, 3.0],
+        ];
+
+        let fast_sma = Sma::new(2);
+        let slow_sma = Sma::new(3);
+        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+
+        for prices in fixtures {
+            let actual = crossover.calculate(prices);
+            let expected = crate::sma_crossover::sma_crossover(prices, 2, 3);
+
+            assert_eq!(actual, expected);
+        }
     }
 
     #[test]
-    fn dir_change() {
-        assert_eq!(
-            sma_crossover(&prices_fixture(), 2, 3),
-            Ok(vec![false, false, true, true, false, false, true])
-        );
+    fn calculate_rejects_zero_fast_period() {
+        let fast_sma = Sma::new(0);
+        let slow_sma = Sma::new(3);
+        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+
+        assert!(crossover.calculate(&[1.0, 2.0, 3.0]).is_err());
     }
 
     #[test]
-    fn rising() {
-        let prices = &[1.0, 2.0, 3.0, 4.0, 5.0];
-        assert_eq!(
-            sma_crossover(prices, 2, 3),
-            Ok(vec![false, false, true, true, true])
-        );
+    fn calculate_rejects_zero_slow_period() {
+        let fast_sma = Sma::new(2);
+        let slow_sma = Sma::new(0);
+        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+
+        assert!(crossover.calculate(&[1.0, 2.0, 3.0]).is_err());
     }
 
     #[test]
-    fn falling() {
-        let prices = &[5.0, 4.0, 3.0, 2.0, 1.0];
-        assert_eq!(sma_crossover(prices, 2, 3), Ok(vec![false; 5]));
+    fn calculate_rejects_insufficient_history() {
+        let fast_sma = Sma::new(2);
+        let slow_sma = Sma::new(3);
+        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
+
+        assert!(crossover.calculate(&[1.0, 2.0]).is_err());
     }
 
     #[test]
-    fn equal_means() {
-        let prices = &[3.0; 5];
-        assert_eq!(sma_crossover(prices, 2, 3), Ok(vec![false; 5]));
-    }
+    fn calculate_rejects_empty_history() {
+        let fast_sma = Sma::new(2);
+        let slow_sma = Sma::new(3);
+        let crossover = SmaCrossover::new(&fast_sma, &slow_sma);
 
-    #[test]
-    fn equal_hist() {
-        let prices = &[1.0, 2.0, 3.0];
-        assert_eq!(sma_crossover(prices, 2, 3), Ok(vec![false, false, true]));
-    }
-
-    #[test]
-    fn zero_fast() {
-        assert!(sma_crossover(&prices_fixture(), 0, 3).is_err());
-    }
-
-    #[test]
-    fn zero_slow() {
-        assert!(sma_crossover(&prices_fixture(), 2, 0).is_err());
-    }
-
-    #[test]
-    fn insuff_hist() {
-        let prices = &[1.0, 2.0];
-        assert!(sma_crossover(prices, 2, 3).is_err());
-    }
-
-    #[test]
-    fn empty_input() {
-        let prices = &[];
-        assert!(sma_crossover(prices, 2, 3).is_err());
+        assert!(crossover.calculate(&[]).is_err());
     }
 }

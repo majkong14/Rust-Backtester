@@ -7,6 +7,14 @@ pub struct BacktestEngine<'a> {
 }
 
 impl<'a> BacktestEngine<'a> {
+    pub fn new(config: &'a RunConfig) -> Self {
+        Self {
+            config,
+            cash: config.initial_cash,
+            lots: 0.0,
+        }
+    }
+
     fn validate(&self, prices: &[f64], signals: &[bool]) -> Result<(), &'static str> {
         if prices.len() != signals.len() {
             return Err("Input lengths must match");
@@ -28,14 +36,6 @@ impl<'a> BacktestEngine<'a> {
         }
 
         Ok(())
-    }
-
-    pub fn new(config: &'a RunConfig) -> Self {
-        Self {
-            config,
-            cash: config.initial_cash,
-            lots: 0.0,
-        }
     }
 
     pub fn run(

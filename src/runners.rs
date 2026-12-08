@@ -1,6 +1,7 @@
 use crate::data::Ohlcv;
+use crate::indicators::Sma;
 use crate::run_cfg::RunConfig;
-use crate::signals::sma_crossover;
+use crate::signals::SmaCrossover;
 use crate::utils::shift_np;
 use std::io;
 
@@ -68,7 +69,11 @@ pub fn prepare_backtest(
         _ => return Err("Enter O or C".into()),
     };
 
-    let signals = sma_crossover(&data.close, config.fast_period, config.slow_period)
+    let fast_sma = Sma::new(config.fast_period);
+    let slow_sma = Sma::new(config.slow_period);
+
+    let signals = SmaCrossover::new(&fast_sma, &slow_sma)
+        .calculate(&data.close)
         .map_err(std::io::Error::other)?;
 
     let signals_shift = isize::try_from(config.signals_shift)?;

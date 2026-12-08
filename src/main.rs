@@ -1,14 +1,17 @@
 #[cfg(test)]
 mod backtest;
+#[cfg(test)]
+mod sma;
+#[cfg(test)]
+mod sma_crossover;
 
+mod backtest_engine;
 mod data;
 mod indicators;
 mod run_cfg;
 mod runners;
 mod signals;
 mod utils;
-
-mod backtest_engine;
 
 use backtest_engine::BacktestEngine;
 use data::{read_ohlcv, save_csv};
