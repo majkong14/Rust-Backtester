@@ -19,7 +19,7 @@ impl SmaCrossover {
 
         if prices.len() < max(self.fast_sma.period(), self.slow_sma.period()) {
             return Err(
-                "Length of prices supplied must be equal or bigger than the MAX(fast_period, slow_period))",
+                "Length of prices supplied must be equal or bigger than the MAX(fast_period, slow_period)",
             );
         }
 
